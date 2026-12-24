@@ -146,7 +146,8 @@ def get_or_build_patient_brain(db: Session, patient_id: int, force_refresh: bool
         patient_id=patient_id,
         version=new_version,
         generated_at=datetime.utcnow(),
-        snapshot_json=brain_response.model_dump(),
+        # Dates have to become text here: the column is stored as JSON.
+        snapshot_json=brain_response.model_dump(mode="json"),
     )
     db.add(snapshot)
     db.commit()

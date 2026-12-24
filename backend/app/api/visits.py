@@ -476,8 +476,12 @@ def update_visit(encounter_id: int, payload: VisitUpdate, background_tasks: Back
             match_open_loops(db, patient_id=db_encounter.patient_id, event_type="visit", test_name_or_code="Follow-up")
             from app.services.patient_brain_service import get_or_build_patient_brain
             get_or_build_patient_brain(db, db_encounter.patient_id, force_refresh=True)
-        except Exception:
-            pass
+        except Exception as exc:
+            # The visit is already saved. Without a rollback the session stays unusable, the request
+            # fails and the prescription messages are never sent.
+            db.rollback()
+            # A database error quotes the whole patient summary, so log only what kind of error it was.
+            logger.error("Patient summary not updated after visit %s was completed: %s", encounter_id, type(exc.__cause__ or exc).__name__)
 
     if db_encounter.status == "Completed" and db_encounter.appointment_id:
         try:
