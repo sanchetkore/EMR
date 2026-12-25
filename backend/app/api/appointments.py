@@ -5,7 +5,7 @@ from app.api.queue import get_live_queue
 from typing import List
 from app.core.database import get_db
 from app.models.patient import Appointment, AppointmentStatusConfig, AppointmentTypeConfig, Patient
-from app.schemas.patient import Appointment as AppointmentSchema, AppointmentCreate, AppointmentStatusConfig as AppointmentStatusSchema, AppointmentStatusConfigCreate, AppointmentTypeConfig as AppointmentTypeSchema, AppointmentTypeConfigCreate
+from app.schemas.patient import Appointment as AppointmentSchema, AppointmentCreate, AppointmentMove, AppointmentStatusConfig as AppointmentStatusSchema, AppointmentStatusConfigCreate, AppointmentTypeConfig as AppointmentTypeSchema, AppointmentTypeConfigCreate
 from app.api.deps import RequirePermission
 from app.models.encounter import Encounter
 
@@ -207,7 +207,8 @@ def update_appointment(appointment_id: int, appointment_update: AppointmentCreat
         from app.services.clinic_closures import check_booking_day
         check_booking_day(db, appointment_update.appointment_time.date())
 
-    for var, value in vars(appointment_update).items():
+    # Only what was sent. Anything else, like the token number, stays.
+    for var, value in appointment_update.model_dump(exclude_unset=True).items():
         setattr(db_appointment, var, value)
 
     db.commit()
@@ -216,6 +217,18 @@ def update_appointment(appointment_id: int, appointment_update: AppointmentCreat
     # Broadcast new queue to TVs
     payload = get_live_queue(db)
     background_tasks.add_task(manager.broadcast, payload)
+
+    return db_appointment
+
+@router.put("/{appointment_id}/move", response_model=AppointmentSchema, dependencies=[Depends(RequirePermission("manage_appointments"))])
+def move_appointment(appointment_id: int, move: AppointmentMove, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    from app.services.appointment_moves import move_appointment as apply_move
+    db_appointment = apply_move(db, appointment_id, move.doctor_id, move.appointment_time)
+    db.commit()
+    db.refresh(db_appointment)
+
+    # Broadcast new queue to TVs
+    background_tasks.add_task(manager.broadcast, get_live_queue(db))
 
     return db_appointment
 
