@@ -1,4 +1,4 @@
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, NaiveDatetime, field_validator
 from typing import Optional, List
 from datetime import date, datetime
 from app.schemas.user import User, UserBasic
@@ -71,6 +71,12 @@ class AppointmentBase(BaseModel):
 
 class AppointmentCreate(AppointmentBase):
     pass
+
+class AppointmentMove(BaseModel):
+    """What is left out stays as it is."""
+    doctor_id: Optional[int] = None
+    # Clinic time, stored without a time zone.
+    appointment_time: Optional[NaiveDatetime] = None
 
 class Appointment(AppointmentBase):
     id: int
